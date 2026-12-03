@@ -6,7 +6,6 @@ use crate::Chapter;
 use asr::string::ArrayCString;
 use asr::watcher::Pair;
 
-
 pub fn check_splits(
     settings: &Settings,
     splits: &mut HashSet<String>,
@@ -17,11 +16,10 @@ pub fn check_splits(
     duration_frames_value: &Pair<i32>,
     battle_id: &Pair<i32>,
     battle_last_flowprocessor: &Pair<ArrayCString<48>>,
-    battle_result: u8
+    battle_result: u8,
 ) {
     // Start Split
-    if current_chapter.old == Chapter::Menu as i8
-    {
+    if current_chapter.old == Chapter::Menu as i8 {
         split(splits, "start_imperial_china")
     }
     // Put Scenario Splits Here
@@ -62,48 +60,27 @@ pub fn check_splits(
     {
         split(splits, "imperial_china_defeat_table_guards")
     }
-    if battle_id.current == 319
-        && battle_last_flowprocessor.bytes_changed()
-        && battle_last_flowprocessor.current.matches("BP_BtlProcessor_BattleEnd_03Kunfu")
+    if battle_last_flowprocessor.bytes_changed()
+        && battle_last_flowprocessor
+            .current
+            .matches("BP_BtlProcessor_BattleEnd_03Kunfu")
     {
-        split(splits, "imperial_china_defeat_su_xi_san_xi")
+        split(
+            splits,
+            match battle_id.current {
+                319 => "imperial_china_defeat_su_xi_san_xi",
+                320 => "imperial_china_defeat_yi_xi_er_xi",
+                321 => "imperial_china_defeat_tong_cha_sha_cha",
+                322 => "imperial_china_defeat_pei_cha_nan_cha",
+                323 => "imperial_china_defeat_xian_lin_chan",
+                _ => "",
+            },
+        );
     }
-    if battle_id.current == 320
-        && battle_last_flowprocessor.bytes_changed()
-        && duration_frames_value.current != 200
-        && battle_last_flowprocessor.current.matches("BP_BtlProcessor_BattleEnd_03Kunfu")
-    {
-        split(splits, "imperial_china_defeat_yi_xi_er_xi")
-    }
-    if battle_id.current == 321
-        && battle_last_flowprocessor.bytes_changed()
-        && duration_frames_value.current != 200
-        && battle_last_flowprocessor.current.matches("BP_BtlProcessor_BattleEnd_03Kunfu")
-    {
-        split(splits, "imperial_china_defeat_tong_cha_sha_cha")
-    }
-    if battle_id.current == 322
-        && battle_last_flowprocessor.bytes_changed()
-        && duration_frames_value.current != 200
-        && battle_last_flowprocessor.current.matches("BP_BtlProcessor_BattleEnd_03Kunfu")
-    {
-        split(splits, "imperial_china_defeat_pei_cha_nan_cha")
-    }
-    if battle_id.current == 323
-        && battle_last_flowprocessor.bytes_changed()
-        && duration_frames_value.current != 200
-        && battle_last_flowprocessor.current.matches("BP_BtlProcessor_BattleEnd_03Kunfu")
-    {
-        split(splits, "imperial_china_defeat_xian_lin_chan")
-    }
-    if battle_id.current == 324
-        && duration_frames_value.changed_from_to(&0, &180)
-    {
+    if battle_id.current == 324 && duration_frames_value.changed_from_to(&0, &180) {
         split(splits, "imperial_china_defeat_yi_pei_kou")
     }
-    if battle_id.current == 325
-        && duration_frames_value.changed_from_to(&0, &360)
-    {
+    if battle_id.current == 325 && duration_frames_value.changed_from_to(&0, &360) {
         split(splits, "imperial_china_defeat_ou_di_wan_lee")
     }
     if scenario_progress.current == 650

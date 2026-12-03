@@ -1,21 +1,25 @@
 use asr::{
-    Address, Process, future::next_tick, game_engine::unreal::{Version::V4_27, *}, settings::Gui, string::{ArrayCString, ArrayWString}, timer::{self, TimerState}, watcher::{Watcher}, PointerSize::Bit64
+    future::next_tick,
+    game_engine::unreal::{Version::V4_27, *},
+    settings::Gui,
+    string::{ArrayCString, ArrayWString},
+    timer::{self, TimerState},
+    watcher::Watcher,
+    Address,
+    PointerSize::Bit64,
+    Process,
 };
+mod helpers;
 mod scenario_progress;
 mod settings;
-mod helpers;
 
 use bytemuck::Zeroable;
 use settings::Settings;
-use std::{collections::HashSet};
+use std::collections::HashSet;
 
-use crate::helpers::{*};
+use crate::helpers::*;
 
 asr::async_main!(stable);
-
-
-
-
 
 async fn main() {
     let mut splits = HashSet::<String>::new();
@@ -26,7 +30,6 @@ async fn main() {
             "linux" => Process::wait_attach("LIVEALIVE-Win64").await,
             _ => Process::wait_attach("LIVEALIVE-Win64-Shipping.exe").await,
         };
-        
 
         // asr::print_message("UPDATING");
         process
@@ -60,8 +63,7 @@ async fn main() {
                 //let game_mode_state = UnrealPointer::<3>::new(g_world,&["AuthorityGameMode","RICStateManager","<idk where the current state is, maybe in UnknownData_LFXP>"]);
                 let last_flowprocessor_ptr = UnrealPointer::<5>::new(g_world,&["AuthorityGameMode","BattleManager","CurrentBattleWorld","BattleFacilitator","LastBattleFlowProcessor"]);
 
-                //note that ChapterData is a struct, not a class, so we have to deref_offset to it and then add a manual offset over that to get anything from the class
-                //let game_instance = process.read_pointer(main_module_base + 0x4A2DA88, asr::PointerSize::Bit64).unwrap_or(Address::NULL) + 0x20;
+                //note that ChapterData is a struct, not a class, so we have to deref_offset to it and then add a manual offset over that to get any actual value
                 let chapter_data_ptr = UnrealPointer::<4>::new(g_engine,&["GameInstance","SaveGameManager","RICSaveGamePlay","TemporaryPlayingChapterData"]);  //read to - pointer (deref_offsets)
                 let chapter_ptr = UnrealPointer::<4>::new(g_engine,&["GameInstance","SaveGameManager","RICSaveGamePlay","CurrentGameChapterID"]);  //read to - u8/Chapter
 
@@ -105,20 +107,6 @@ async fn main() {
                     character_data: vec![]
                 };
 
-                // Frame number value for Sin Odio fight.
-                /*let mut frame_number_pointer = GamePointer::<u32>::new(
-                    main_module_base,
-                    vec![
-                        0x4A2DA88, 0x20, 0x20, 0x780, 0x78, 0x118, 0x338, 0x1B0, 0xF0, 0x250, 0x438,
-                    ],
-                );
-                let mut duration_frames_pointer = GamePointer::<u32>::new(
-                    main_module_base,
-                    vec![
-                        0x4A2DA88, 0x20, 0x20, 0x780, 0x78, 0x118, 0x338, 0x1B0, 0xF0, 0x250, 0x2C4,
-                    ],
-                );*/
-
                 let mut chapter_watcher = Watcher::<i8>::new();
                 let mut frame_number_watcher = Watcher::<i32>::new();
                 let mut frame_duration_watcher = Watcher::<i32>::new();
@@ -128,8 +116,6 @@ async fn main() {
                 //let mut map_key_watcher = Watcher::<FNameKey>::new();
                 let mut map_name_watcher = Watcher::<ArrayCString<64>>::new();
                 let mut encounter_watcher = Watcher::<i32>::new();
-                let mut bosses_defeated_watcher = Watcher::<u32>::new();
-                bosses_defeated_watcher.update_infallible(0); //initializing the internal pair
 
                 let mut escape_watcher = Watcher::<i32>::new();
                 let mut recruit_watcher = Watcher::<i32>::new();
@@ -140,7 +126,7 @@ async fn main() {
                 //asr::print_message(&format!("{}",last_flowprocessor_ptr.deref_offsets(&process,&module).unwrap_or(Address::NULL)));
 
 
-                
+
 
                 //let mut in_odio_fight = false;
                 loop {
@@ -173,31 +159,15 @@ async fn main() {
                     let last_flowprocessor = battle_processor_watcher.update_infallible(module.get_fname::<48>(&process,process.read::<FNameKey>(last_flowprocessor_ptr.deref::<u64>(&process,&module).unwrap_or_default()+0x18).unwrap_or(FNameKey::zeroed())).unwrap_or_default());
 
                     //Testing ScriptVariables
-                    //NOTE FOR TOMORROW: The keys are FStrings (=TArray of UTF16 chars) not FGameplayTags/FNames!
+                    //NOTE: The keys are FStrings (=TArray of UTF16 chars)
                     'blk: {
-                        //if chapter.current != Chapter::DominionOfHate as i8 {break 'blk;} //for some reason labeled blocks can't have an if
-                        //let start = Instant::now();
-                        //let mut IntVariables: std::collections::HashMap<String, i32> = std::collections::HashMap::<String,i32>::new();
-                        static INTVAR_SIZE : i32 = 0x20; //8 bytes (pointer), 2*4=8 bytes (count+max), 4 bytes (int), 2*4=8 bytes (hash stuff), IDK where last 4 bytes from
+                        static INTVAR_SIZE : i32 = 0x20; //8 bytes (pointer), 2*4=8 bytes (count+max), 4 bytes (int), 2*4=8 bytes (hash stuff), and then I guess 4 bytes of padding somewhere in there
                         let mapPtr = chapter_data_ptr.deref_offsets(&process, &module).unwrap_or(Address::NULL) + 0x78;
-                        //asr::print_message(&format!("Map Pointer: {}",mapPtr));
                         let Ok(mapData) = process.read_pointer(mapPtr,Bit64) else {break 'blk;};
-                        //asr::print_message("Trying to read ScriptVariables");
                         let count = process.read::<i32>(mapPtr + 0x8).unwrap_or_default();
                         //asr::print_message(&format!("IntVars count: {}", count));
                         for i in 0..count {
                             let addr = mapData + i * INTVAR_SIZE;
-                            //let strLen = process.read::<usize>(addr + 0x8).unwrap_or_default();
-                            //let str = String::from_utf16_lossy(process.read_pointer_path::<ArrayWString<128>>(addr, Bit64, &[
-                            //let _str = process.read_vec(process.read_pointer(addr,Bit64).unwrap_or(Address::NULL),strLen).unwrap_or_default();
-                            //let str = String::from_utf16_lossy(&_str);
-                            /*if str == "08Last_escape_count" {
-                                asr::print_message(&format!("Escape count at: {}",addr + 0x10))
-                            }
-                            IntVariables.insert(
-                                str,
-                                process.read(addr + 0x10).unwrap_or_default()
-                            );*/
                             match process.read_pointer_path::<ArrayWString<128>>(addr, Bit64, &[0x0,0x0]).unwrap_or_default().as_slice() {
                                 //comparisons set up using `<string>.split("").map(a=>"0x" + a.charCodeAt(0).toString(16).toUpperCase()).toString()` in JS
                                 &[0x30,0x38,0x4C,0x61,0x73,0x74,0x5F,0x65,0x73,0x63,0x61,0x70,0x65,0x5F,0x63,0x6F,0x75,0x6E,0x74]
@@ -207,83 +177,11 @@ async fn main() {
                                 _ => ()
                             }
                         }
-                        //asr::print_message(&format!("TMap at: {}", mapData));
-                        //asr::print_message(&format!("IntVars found: {}", IntVariables.len()));
-                        /*let mut _str = String::default();
-                        for (tag,val) in IntVariables {
-                            _str += &format!("{} : {}, ",tag,val);
-                        }*/
-                        //asr::print_message(&_str);
-                        //asr::print_message(&format!("intvars read in {} seconds",start.elapsed().as_secs_f64()));
                     }
                     let escape_count = escape_watcher.pair.unwrap();
                     let recruit_count = recruit_watcher.pair.unwrap();
-                        
 
                     chapter_data.update(&process, chapter_data_addr);
-
-                    if chapter.current == Chapter::ImperialChina as i8 {
-                        if scenario_progress.current >= 521
-                            && scenario_progress.current < 531 //only run the following checks if you are in the gauntlet (and before Yi Pei Kou)
-                        {
-                            if scenario_progress.old <= 520 //set counter to 0 at the start of the gauntlet
-                            {
-                                bosses_defeated_watcher.update_infallible(0);
-                            }
-                            if duration_frames.current == 180
-                                && (duration_frames.old == 0 || frame_index.current < frame_index.old)
-                            {
-                                //bosses_defeated_watcher.update_infallible(bosses_defeated_watcher.pair.unwrap_.current + 1);
-                                match bosses_defeated_watcher.pair {
-                                    Some(vals) => bosses_defeated_watcher.update_infallible(vals.current + 1),
-                                    None => bosses_defeated_watcher.update_infallible(1)
-                                };
-                            } 
-                            if (duration_frames.current == 200
-                                && duration_frames.old == 0) //resets count on game over
-                                || scenario_progress.current > scenario_progress.old //resets count between fights
-                            {
-                                bosses_defeated_watcher.update_infallible(0);
-                            }
-                        }
-                        
-                    }
-
-                    if chapter.current == Chapter::DominionOfHate as i8
-                    {
-                        if battle_id.current == 884 && settings.dominion_pure_odio_skip //Odio fight (i.e. the face and Pure Odio. This logic is intended for the glitch where you skip the latter)
-                        {
-                            if battle_id.old != 884 //count starts and resets on entering Odio fight
-                            {
-                                bosses_defeated_watcher.update_infallible(0);
-                            }
-                            if duration_frames.current == 180
-                                && (duration_frames.old == 0 || frame_index.current < frame_index.old)
-                            {
-                                match bosses_defeated_watcher.pair {
-                                    Some(vals) => bosses_defeated_watcher.update_infallible(vals.current + 1),
-                                    None => bosses_defeated_watcher.update_infallible(1)
-                                };
-                            }
-                        }
-                        else if battle_id.current == 861 && settings.dominion_jaggedy_jacks  //Jaggedy Jacks
-                        {
-                            if battle_id.old != 861 //count starts and resets on entering Jaggedy Jacks fight
-                            {
-                                bosses_defeated_watcher.update_infallible(0);
-                            }
-                            if duration_frames.current == 180
-                                && (duration_frames.old == 0 || frame_index.current < frame_index.old)
-                            {
-                                match bosses_defeated_watcher.pair {
-                                    Some(vals) => bosses_defeated_watcher.update_infallible(vals.current + 1),
-                                    None => bosses_defeated_watcher.update_infallible(1)
-                                };
-                            }
-                        }
-                    }
-                    let bosses_defeated = bosses_defeated_watcher.pair.unwrap();
-
 
                     //info that is valid to see normally
                     timer::set_variable_int("Current Chapter", chapter.current);
@@ -291,10 +189,12 @@ async fn main() {
                     timer::set_variable("Loading Done", &loading.current.to_string());
                     timer::set_variable_int("Last Battle Result",battle_result);
                     timer::set_variable_int("Dominion Flees", escape_count.current);
-                    
+                    timer::set_variable_int("Dominion Recruits", recruit_count.current);
+                    timer::set_variable_int("Current Battle ID", battle_id.current);
+
                     {
                         #![cfg(debug_assertions)]
-                        //info that should be kept internal
+                        //info that in actual run context should be kept internal or not read at all, but can be helpful for
                         match chapter.current {
                             0 => {
                                 timer::set_variable_int("Travel Distance",travel_distance_ptr1.deref::<i32>(&process,&module).unwrap_or_default());
@@ -316,10 +216,7 @@ async fn main() {
                         timer::set_variable_int("FPV", frame_index.current);
                         timer::set_variable_int("DF", duration_frames.current);
                         timer::set_variable("Battle Flow Processor",last_flowprocessor.current.validate_utf8().unwrap_or_default());
-                        timer::set_variable_int("Current Battle", battle_id.current);
                         timer::set_variable_int("New Game Check", new_game_start.current);
-                        timer::set_variable_int("Counted boss vanishes", bosses_defeated.current);
-                        timer::set_variable_int("Dominion Recruits", recruit_count.current);
                         /*timer::set_variable("Skippable Splash Logos", match titles_skippable.deref(&process, &module){
                             Ok(true) => "yes",
                             Ok(false) => "no",
@@ -333,14 +230,13 @@ async fn main() {
                             });
                             timer::set_variable_int(&format!("Character {} Level:", i), character.level);
                             timer::set_variable_int(&format!("Character {} Exp:", i), character.exp);
-                        }      
+                        }
                     }
 
                     if settings.start
                         && chapter.changed_from(&(Chapter::Menu as i8))
                     {
                         // asr::print_message("Clearing Splits and Starting");
-                        bosses_defeated_watcher.update_infallible(0);
                         splits = HashSet::<String>::new();
                         timer::start();
                     }
@@ -350,7 +246,6 @@ async fn main() {
                         && new_game_start.current > 0
                     {
                         // asr::print_message("Clearing Splits and Starting");
-                        bosses_defeated_watcher.update_infallible(0);
                         splits = HashSet::<String>::new();
                         timer::start();
                     }
@@ -454,7 +349,6 @@ async fn main() {
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
-                                &bosses_defeated,
                                 frame_index,
                                 duration_frames,
                                 battle_id,
@@ -463,7 +357,7 @@ async fn main() {
                             ),
                         _ => ()
                     }
-                    
+
                     if settings.load_removal {
                         // load/save removal
                         timer::set_variable_int("LOADING", loading.current);

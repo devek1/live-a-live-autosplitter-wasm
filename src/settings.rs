@@ -18,7 +18,7 @@ pub struct Settings {
     #[default = true]
     pub load_removal: bool,
     /// Start on any split
-    pub start_on_any_split : bool,
+    pub start_on_any_split: bool,
 
     start_settings: Title,
     /// Start on Character Select (Single Story Start)
@@ -50,7 +50,6 @@ pub struct Settings {
     pub start_near_future: bool,
 
     // Chapter Splits
-    
     near_future: Title,
     /// Park
     pub near_future_park: bool,
@@ -70,7 +69,7 @@ pub struct Settings {
     pub near_future_defeat_inko: bool,
     /// Chapter Complete
     pub near_future_end_split: bool,
-    
+
     distant_future: Title,
     /// Distant Future - Confront OD-10
     pub distant_future_confront_od10: bool,
@@ -181,7 +180,7 @@ pub struct Settings {
     pub imperial_china_defeat_ou_di_wan_li: bool,
     /// Chapter Complete
     pub imperial_china_end_split: bool,
-    
+
     middle_ages: Title,
     /// Exit Castle Town
     pub middle_ages_streibough_joins: bool,
@@ -222,12 +221,10 @@ pub struct Settings {
     pub dominion_enter_roost: bool,
     /// Enter Odio Fight
     pub dominion_enter_odio: bool,
-    /// Defeat Odio Face
+    /// Odio Phase Transition
     pub dominion_defeat_odio_face: bool,
-    ///Defeat Pure Odio
-    pub dominion_defeat_pure_odio: bool,
-    ///Perform Pure Odio Skip (kill all 4 face pieces)
-    pub dominion_pure_odio_skip: bool,
+    /// Defeat Odio
+    pub dominion_defeat_odio: bool,
     /// Complete Never Ending
     pub dominion_never_end: bool,
     /// Complete Good Ending (not Best Ending)
@@ -239,20 +236,20 @@ pub struct Settings {
 
     ///Dominion of Hate - Optional Bosses
     #[heading_level = 1]
-    pub dominion_optional_bosses : Title,
+    pub dominion_optional_bosses: Title,
     /// Defeat erauqS
-    pub dominion_erauqs : bool,
+    pub dominion_erauqs: bool,
     /// Defeat Lucretius
-    pub dominion_lucretius : bool,
+    pub dominion_lucretius: bool,
     /// Defeat Apophisphio
-    pub dominion_apophisphio : bool,
+    pub dominion_apophisphio: bool,
     /// Defeat Jaggedy Jacks
-    pub dominion_jaggedy_jacks : bool,
+    pub dominion_jaggedy_jacks: bool,
     /// Defeat Headhunter
-    pub dominion_headhunter : bool,
+    pub dominion_headhunter: bool,
     /// Defeat Death Prophet
-    pub dominion_death_prophet : bool,
-    
+    pub dominion_death_prophet: bool,
+
     /// Dominion of Hate (Oersted)
     #[heading_level = 1]
     dominion_of_hate_oersted: Title,
