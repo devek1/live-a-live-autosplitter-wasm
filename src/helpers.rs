@@ -1,6 +1,6 @@
 use asr::{
     game_engine::unreal::FNameKey,
-    settings::{Map, Value},
+    settings::Map,
     timer,
     watcher::{Pair, Watcher},
     Address,
@@ -10,27 +10,20 @@ use asr::{
 
 use crate::SPLITS;
 
+fn check_setting(map: &Map, key: &str) -> bool {
+    return (|| map.get(key)?.get_bool())().unwrap_or_default();
+}
+
 pub fn split(key: &str) {
     if key == "" {
         return;
     }
     let map = Map::load();
-    if map
-        .get(key)
-        .unwrap_or(Value::from(false))
-        .get_bool()
-        .unwrap_or_default()
-        && !SPLITS.contains(key)
-    {
+    if check_setting(&map, key) && !SPLITS.contains(key) {
         SPLITS.insert(key.to_string());
         asr::print_message(&key.to_string());
         timer::split();
-        if map
-            .get("start_on_any_split")
-            .unwrap_or(Value::from(false))
-            .get_bool()
-            .unwrap_or_default()
-        {
+        if check_setting(&map, "start_on_any_split") {
             timer::start();
         }
     }
@@ -54,9 +47,9 @@ impl ChapterData {
             return;
         }
 
-        let base_addr = process
-            .read_pointer(chapter_data_base, Bit64)
-            .unwrap_or(Address::NULL);
+        let Ok(base_addr) = process.read_pointer(chapter_data_base, Bit64) else {
+            return;
+        };
 
         const SIZE: u64 = 0xB0;
 

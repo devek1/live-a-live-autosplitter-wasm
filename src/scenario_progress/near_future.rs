@@ -16,42 +16,16 @@ pub fn check_splits(
         split("start_near_future")
     }
 
-    // Put Scenario Splits Here
-    if scenario_progress.old >= 85
-        && scenario_progress.old < 110
-        && scenario_progress.current == 110
-    {
-        split("near_future_park")
-    }
-    if scenario_progress.old >= 270
-        && scenario_progress.old < 280
-        && scenario_progress.current == 280
-    {
-        split("near_future_enter_titan")
-    }
-    if scenario_progress.old >= 380
-        && scenario_progress.old < 390
-        && scenario_progress.current == 390
-    {
-        split("near_future_dock")
-    }
-    if scenario_progress.old >= 410
-        && scenario_progress.old < 450
-        && scenario_progress.current == 450
-    {
-        split("near_future_matsu_joins")
-    }
-    if scenario_progress.old >= 460
-        && scenario_progress.old < 490
-        && scenario_progress.current == 490
-    {
-        split("near_future_robot")
-    }
-    if scenario_progress.old >= 670
-        && scenario_progress.old < 746
-        && scenario_progress.current == 746
-    {
-        split("near_future_enter_titan_2")
+    if scenario_progress.increased() {
+        split(match scenario_progress.current {
+            110 => "near_future_park",
+            280 => "near_future_enter_titan",
+            390 => "near_future_dock",
+            450 => "near_future_matsu_joins",
+            490 => "near_future_robot",
+            746 => "near_future_enter_titan_2",
+            _ => "",
+        })
     }
     if battle_id.current == 240 && duration_frames_value.changed_from_to(&0, &122) {
         split("near_future_enter_inko_fight")

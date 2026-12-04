@@ -64,12 +64,14 @@ async fn main() {
                 //let loading_alt_ptr = UnrealPointer::<3>::new(g_world,&["AuthorityGameMode","FieldManager","bIsWaitingLoadingScreen"]); //read to - bool
                 //let game_mode_state = UnrealPointer::<3>::new(g_world,&["AuthorityGameMode","RICStateManager","<idk where the current state is, maybe in UnknownData_LFXP>"]);
                 let last_flowprocessor_ptr = UnrealPointer::<5>::new(g_world,&["AuthorityGameMode","BattleManager","CurrentBattleWorld","BattleFacilitator","LastBattleFlowProcessor"]);
+                //let defeat_ptr = UnrealPointer::<6>::new(g_world,&["AuthorityGameMode","BattleManager","CurrentBattleWorld","BattleFacilitator","LastBattleFlowProcessor","bLoadedEventSequencerLevel"]);
 
                 //note that ChapterData is a struct, not a class, so we have to deref_offset to it and then add a manual offset over that to get any actual value
                 let chapter_data_ptr = UnrealPointer::<4>::new(g_engine,&["GameInstance","SaveGameManager","RICSaveGamePlay","TemporaryPlayingChapterData"]);  //read to - pointer (deref_offsets)
                 let chapter_ptr = UnrealPointer::<4>::new(g_engine,&["GameInstance","SaveGameManager","RICSaveGamePlay","CurrentGameChapterID"]);  //read to - u8/Chapter
 
-                //let transition_state_ptr = UnrealPointer::<3>::new(game_instance,&["LocalPlayers","_data","CurrentGameChapterID","ViewportClient","<IDK this shows up as UnknownData_F28S[0xC]>"]);  //read to - u8/Chapter
+
+                let title_close_ptr = UnrealPointer::<2>::new(g_world,&["AuthorityGameMode","TitleCloseContext"]);
 
                 //some random encounter data for routing purposes, we don't actually read these in release builds, only in debug builds
                 let steps_to_start_ptr1 = UnrealPointer::<4>::new(g_world,&["AuthorityGameMode","FieldManager","BPC_RandomEncounterListener","DistanceToEncounterProcessStart"]);
@@ -90,12 +92,6 @@ async fn main() {
                 // 0x4A2DA88, 0x20, 0x20, 0x780, 0x78, 0x118, 0x338 // BattleManager
                 // 0x4A2DA88, 0x20, 0x20, 0x780, 0x78, 0x118, 0x368 // EventManager
                 // 0x4A2DA88, 0x20, 0x20, 0x780, 0x78, 0x118, 0x378, 0x417 // FieldManager -> CurrentMapTag.TagName
-                /*let mut chapter_pointer =
-                    GamePointer::<u8>::new(main_module_base, vec![0x4A2DA88, 0x20, 0x1B8, 0x110, 0x28]);*/
-                let mut new_game_start_pointer =
-                    GamePointer::<u8>::new(main_module_base, vec![0x508ACE0, 0x10, 0xB0, 0xE0, 0x348]);
-                /*let mut scenario_progress_pointer =
-                    GamePointer::<u16>::new(main_module_base, vec![0x4A2DA88, 0x20, 0x1B8, 0x110, 0x1C0]);*/
                 let mut loading_done_pointer = GamePointer::<u8>::new(
                     main_module_base,
                     vec![0x5092A98, 0x8, 0x10, 0x50, 0x30, 0x3FA],
@@ -112,12 +108,13 @@ async fn main() {
                 let mut chapter_watcher = Watcher::<i8>::new();
                 let mut frame_number_watcher = Watcher::<i32>::new();
                 let mut frame_duration_watcher = Watcher::<i32>::new();
-                let mut battle_processor_watcher = Watcher::<ArrayCString<48>>::new();
+                let mut battle_processor_watcher = Watcher::<String>::new();
                 let mut scenario_progress_watcher = Watcher::<i32>::new();
                 //let mut loading_watcher = Watcher::<bool>::new();
                 //let mut map_key_watcher = Watcher::<FNameKey>::new();
                 let mut map_name_watcher = Watcher::<ArrayCString<64>>::new();
                 let mut encounter_watcher = Watcher::<i32>::new();
+                let mut newgame_watcher = Watcher::<bool>::new();
 
                 let mut escape_watcher = Watcher::<i32>::new();
                 let mut recruit_watcher = Watcher::<i32>::new();
@@ -138,9 +135,9 @@ async fn main() {
 
                     let chapter_data_addr = chapter_data_ptr.deref_offsets(&process, &module).unwrap_or(Address::NULL);
 
-                    let loading = loading_done_pointer.update_value(&process);
+                    let loaded = loading_done_pointer.update_value(&process);
                     let chapter = chapter_watcher.update_infallible(chapter_ptr.deref(&process, &module).unwrap_or(-1)); //chapter_pointer.update_value(&process);
-                    let new_game_start = new_game_start_pointer.update_value(&process);
+                    let new_game_start = newgame_watcher.update_infallible((|| module.get_fname::<32>(&process, title_close_ptr.deref(&process, &module)?))().unwrap_or_default().matches("title.flowState.decide_newgame"));
                     let scenario_progress = scenario_progress_watcher.update_infallible(process.read(chapter_data_addr+0x70).unwrap_or_default()); //scenario_progress_pointer.update_value(&process);
                     //let map_key = chapter_data.map_key.update_value(&process);
                     let map_name = map_name_watcher.update_infallible(module.get_fname(&process, map_key_ptr.deref(&process, &module).unwrap_or(FNameKey::zeroed())).unwrap_or_default());
@@ -159,9 +156,10 @@ async fn main() {
 
                     let frame_index = frame_number_watcher.update_infallible(level_sequence_position_ptr.deref(&process, &module).unwrap_or_default()); //frame_number_pointer.update_value(&process);
                     let duration_frames = frame_duration_watcher.update_infallible(level_sequence_duration_ptr.deref(&process, &module).unwrap_or_default()); //duration_frames_pointer.update_value(&process);
-                    let last_flowprocessor = battle_processor_watcher.update_infallible((|| module.get_fname::<48>(&process,process.read::<FNameKey>(last_flowprocessor_ptr.deref::<u64>(&process,&module)?+0x18)?))().unwrap_or_default());
+                    let last_flowprocessor = battle_processor_watcher.update_infallible((|| module.get_fname::<48>(&process,process.read::<FNameKey>(last_flowprocessor_ptr.deref::<u64>(&process,&module)?+0x18)?))().unwrap_or_default().validate_utf8().unwrap_or_default().trim_prefix("BP_BtlProcessor_").to_owned());
+                    //let lost_battle = defeat_ptr.deref::<bool>(&process, &module).unwrap_or_default();
 
-                    //Testing ScriptVariables
+                    //Reading ScriptVariables
                     //NOTE: The keys are FStrings (=TArray of UTF16 chars)
                     'blk: {
                         static INTVAR_SIZE : i32 = 0x20; //8 bytes (pointer), 2*4=8 bytes (count+max), 4 bytes (int), 2*4=8 bytes (hash stuff), and then I guess 4 bytes of padding somewhere in there
@@ -189,7 +187,7 @@ async fn main() {
                     //info that is valid to see normally
                     timer::set_variable_int("Current Chapter", chapter.current);
                     timer::set_variable("Current Map", map_name.current.validate_utf8().unwrap_or("[error]"));
-                    timer::set_variable("Loading Done", &loading.current.to_string());
+                    timer::set_variable("Loading Done", &loaded.current.to_string());
                     timer::set_variable_int("Last Battle Result",battle_result);
                     timer::set_variable_int("Dominion Flees", escape_count.current);
                     timer::set_variable_int("Dominion Recruits", recruit_count.current);
@@ -218,8 +216,9 @@ async fn main() {
                         //timer::set_variable("Loading (Alt)", &loading_alt.current.to_string());
                         timer::set_variable_int("FPV", frame_index.current);
                         timer::set_variable_int("DF", duration_frames.current);
-                        timer::set_variable("Battle Flow Processor",last_flowprocessor.current.validate_utf8().unwrap_or_default());
-                        timer::set_variable_int("New Game Check", new_game_start.current);
+                        timer::set_variable("Battle Flow Processor",&last_flowprocessor.current);
+                        //timer::set_variable("Lost",&defeat_ptr.deref::<bool>(&process, &module).unwrap_or_default().to_string());
+                        timer::set_variable("New Game Check", &new_game_start.current.to_string());
                         /*timer::set_variable("Skippable Splash Logos", match titles_skippable.deref(&process, &module){
                             Ok(true) => "yes",
                             Ok(false) => "no",
@@ -245,8 +244,7 @@ async fn main() {
                     }
 
                     if settings.new_start
-                        && new_game_start.old == 0
-                        && new_game_start.current > 0
+                        && new_game_start.changed_from_to(&false, &true)
                     {
                         // asr::print_message("Clearing Splits and Starting");
                         SPLITS.clear();
@@ -336,13 +334,13 @@ async fn main() {
 
                     if settings.load_removal {
                         // load/save removal
-                        timer::set_variable_int("LOADING", loading.current);
-                        if loading.old == 0 && loading.current == 1 {
+                        timer::set_variable_int("LOADED", loaded.current);
+                        if loaded.changed_from_to(&0,&1) {
                             // asr::print_message("resuming game time");
                             timer::resume_game_time()
                         }
 
-                        if loading.old == 1 && loading.current == 0 {
+                        if loaded.changed_from_to(&1,&0) {
                             // asr::print_message("pausing game time");
                             timer::pause_game_time()
                         }

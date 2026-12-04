@@ -11,11 +11,9 @@ pub fn check_splits(
     duration_frames_value: &Pair<i32>,
     battle_id: &Pair<i32>,
 ) {
-    // Start Split
     if current_chapter.old == Chapter::Menu as i8 {
         split("start_distant_future")
     }
-    // Put Scenario Splits Here
     if battle_id.current == 410 && duration_frames_value.changed_from_to(&0, &122) {
         split("distant_future_confront_od10")
     }

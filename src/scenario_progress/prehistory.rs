@@ -15,33 +15,15 @@ pub fn check_splits(
     if current_chapter.old == Chapter::Menu as i8 {
         split("start_prehistory")
     }
-    if scenario_progress.old >= 70 && scenario_progress.old < 80 && scenario_progress.current == 80
-    {
-        split("prehistory_turn_in_meat_to_elder")
-    }
-    if scenario_progress.old >= 230
-        && scenario_progress.old < 240
-        && scenario_progress.current == 240
-    {
-        split("prehistory_defeat_cavemen")
-    }
-    if scenario_progress.old >= 240
-        && scenario_progress.old < 250
-        && scenario_progress.current == 250
-    {
-        split("prehistory_defeat_zaki_1")
-    }
-    if scenario_progress.old >= 285
-        && scenario_progress.old < 291
-        && scenario_progress.current == 291
-    {
-        split("prehistory_defeat_zaki_2")
-    }
-    if scenario_progress.old >= 383
-        && scenario_progress.old < 405
-        && scenario_progress.current == 405
-    {
-        split("prehistory_defeat_zaki_3")
+    if scenario_progress.increased() {
+        split(match (scenario_progress.old, scenario_progress.current) {
+            (x, 80) if x >= 70 => "prehistory_turn_in_meat_to_elder",
+            (x, 240) if x >= 230 => "prehistory_defeat_cavemen",
+            (x, 250) if x >= 240 => "prehistory_defeat_zaki_1",
+            (x, 291) if x >= 285 => "prehistory_defeat_zaki_2",
+            (x, 405) if x >= 383 => "prehistory_defeat_zaki_3",
+            _ => "",
+        })
     }
     if battle_id.current == 150 && duration_frames_value.changed_from_to(&0, &360) {
         split("prehistory_defeat_oodiioo")
