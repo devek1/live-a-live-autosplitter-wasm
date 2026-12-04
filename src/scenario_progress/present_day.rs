@@ -23,9 +23,11 @@ pub fn check_splits(
             704 => "present_day_defeat_jackie",
             705 => "present_day_defeat_seishi_moribe",
             706 => "present_day_defeat_namkiat",
-            707 => "present_day_defeat_odie",
             _ => "",
         })
+    }
+    if battle_id.current == 707 && duration_frames_value.changed_from_to(&0, &360) {
+        split("present_day_defeat_odie");
     }
     if scenario_progress.current == 0
         && map_id.current.matches("None")
