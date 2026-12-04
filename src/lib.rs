@@ -3,7 +3,7 @@ use asr::{
     game_engine::unreal::{Version::V4_27, *},
     settings::Gui,
     string::{ArrayCString, ArrayWString},
-    timer::{self, TimerState},
+    timer,
     watcher::Watcher,
     Address,
     PointerSize::Bit64,
@@ -14,15 +14,17 @@ mod scenario_progress;
 mod settings;
 
 use bytemuck::Zeroable;
+use dashmap::DashSet;
 use settings::Settings;
-use std::collections::HashSet;
+use std::sync::LazyLock;
 
 use crate::helpers::*;
 
 asr::async_main!(stable);
 
+pub static SPLITS: LazyLock<DashSet<String>> = LazyLock::new(|| DashSet::<String>::new());
+
 async fn main() {
-    let mut splits = HashSet::<String>::new();
     let mut settings = Settings::register();
 
     loop {
@@ -130,6 +132,7 @@ async fn main() {
 
                 //let mut in_odio_fight = false;
                 loop {
+                    //let mut settings = SETTINGS.lock();
                     settings.update();
 
 
@@ -149,25 +152,25 @@ async fn main() {
                     /*let battle_id = encounter_watcher.update_infallible(
                         module.get_fname::<32>(&process, process.read(battle_layout_row_ptr.deref_offsets(&process,&module).unwrap_or(Address::NULL) + 0x8).unwrap_or(FNameKey::zeroed()))
                         .unwrap_or_default().validate_utf8().unwrap_or_default().get(16..19).unwrap_or_default().parse().unwrap_or_default());*/
-                    let battle_id = encounter_watcher.update_infallible(process.read(battle_layout_row_ptr.deref_offsets(&process,&module).unwrap_or(Address::NULL) + 0x10).unwrap_or_default());
+                    let battle_id = encounter_watcher.update_infallible((|| process.read(battle_layout_row_ptr.deref_offsets(&process,&module)? + 0x10))().unwrap_or_default());
                     let battle_result = last_battle_result_ptr.deref::<u8>(&process,&module).unwrap_or_default();
 
                     let transition_state = transition_state_pointer.update_value(&process);
 
                     let frame_index = frame_number_watcher.update_infallible(level_sequence_position_ptr.deref(&process, &module).unwrap_or_default()); //frame_number_pointer.update_value(&process);
                     let duration_frames = frame_duration_watcher.update_infallible(level_sequence_duration_ptr.deref(&process, &module).unwrap_or_default()); //duration_frames_pointer.update_value(&process);
-                    let last_flowprocessor = battle_processor_watcher.update_infallible(module.get_fname::<48>(&process,process.read::<FNameKey>(last_flowprocessor_ptr.deref::<u64>(&process,&module).unwrap_or_default()+0x18).unwrap_or(FNameKey::zeroed())).unwrap_or_default());
+                    let last_flowprocessor = battle_processor_watcher.update_infallible((|| module.get_fname::<48>(&process,process.read::<FNameKey>(last_flowprocessor_ptr.deref::<u64>(&process,&module)?+0x18)?))().unwrap_or_default());
 
                     //Testing ScriptVariables
                     //NOTE: The keys are FStrings (=TArray of UTF16 chars)
                     'blk: {
                         static INTVAR_SIZE : i32 = 0x20; //8 bytes (pointer), 2*4=8 bytes (count+max), 4 bytes (int), 2*4=8 bytes (hash stuff), and then I guess 4 bytes of padding somewhere in there
-                        let mapPtr = chapter_data_ptr.deref_offsets(&process, &module).unwrap_or(Address::NULL) + 0x78;
-                        let Ok(mapData) = process.read_pointer(mapPtr,Bit64) else {break 'blk;};
-                        let count = process.read::<i32>(mapPtr + 0x8).unwrap_or_default();
+                        if chapter_data_addr == Address::NULL {break 'blk;}
+                        let Ok(map_data) = process.read_pointer(chapter_data_addr + 0x78,Bit64) else {break 'blk;};
+                        let count = process.read::<i32>(chapter_data_addr + 0x80).unwrap_or_default();
                         //asr::print_message(&format!("IntVars count: {}", count));
                         for i in 0..count {
-                            let addr = mapData + i * INTVAR_SIZE;
+                            let addr = map_data + i * INTVAR_SIZE;
                             match process.read_pointer_path::<ArrayWString<128>>(addr, Bit64, &[0x0,0x0]).unwrap_or_default().as_slice() {
                                 //comparisons set up using `<string>.split("").map(a=>"0x" + a.charCodeAt(0).toString(16).toUpperCase()).toString()` in JS
                                 &[0x30,0x38,0x4C,0x61,0x73,0x74,0x5F,0x65,0x73,0x63,0x61,0x70,0x65,0x5F,0x63,0x6F,0x75,0x6E,0x74]
@@ -237,7 +240,7 @@ async fn main() {
                         && chapter.changed_from(&(Chapter::Menu as i8))
                     {
                         // asr::print_message("Clearing Splits and Starting");
-                        splits = HashSet::<String>::new();
+                        SPLITS.clear();
                         timer::start();
                     }
 
@@ -246,48 +249,37 @@ async fn main() {
                         && new_game_start.current > 0
                     {
                         // asr::print_message("Clearing Splits and Starting");
-                        splits = HashSet::<String>::new();
+                        SPLITS.clear();
                         timer::start();
                     }
                     // CHAPTER SPLITS
 
                     match chapter.current {
                         0 => scenario_progress::middle_ages::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                              ),
                         1 => scenario_progress::prehistory::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         2 => scenario_progress::distant_future::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         3 => scenario_progress::imperial_china::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
@@ -295,44 +287,32 @@ async fn main() {
                                 &duration_frames,
                                 battle_id,
                                 last_flowprocessor,
-                                battle_result,
                             ),
                         4 => scenario_progress::wild_west::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         5 => scenario_progress::present_day::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         6 => scenario_progress::near_future::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         7 => scenario_progress::twilight_of_edo_japan::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 &chapter_data,
@@ -340,11 +320,8 @@ async fn main() {
                                 &transition_state,
                                 &duration_frames,
                                 battle_id,
-                                battle_result,
                             ),
                         8 => scenario_progress::dominion_of_hate::check_splits(
-                                &settings,
-                                &mut splits,
                                 chapter,
                                 &scenario_progress,
                                 map_name,
@@ -353,7 +330,6 @@ async fn main() {
                                 duration_frames,
                                 battle_id,
                                 last_flowprocessor,
-                                battle_result,
                             ),
                         _ => ()
                     }

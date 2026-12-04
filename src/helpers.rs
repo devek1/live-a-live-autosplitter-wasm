@@ -1,22 +1,40 @@
-use std::{collections::HashSet, ops::Add};
+use asr::{
+    game_engine::unreal::FNameKey,
+    settings::{Map, Value},
+    timer,
+    watcher::{Pair, Watcher},
+    Address,
+    PointerSize::Bit64,
+    Process,
+};
 
-use asr::{Address, PointerSize::Bit64, Process, game_engine::unreal::FNameKey, timer, watcher::{Pair, Watcher}};
+use crate::SPLITS;
 
-
-
-pub fn split(splits: &mut HashSet<String>, key: &str) {
-    if key == "" {return;}
-    let map = asr::settings::Map::load();
-    if map.get(key).unwrap_or(asr::settings::Value::from(false)).get_bool().unwrap_or_default() && !splits.contains(key) {
-        splits.insert(key.to_string());
+pub fn split(key: &str) {
+    if key == "" {
+        return;
+    }
+    let map = Map::load();
+    if map
+        .get(key)
+        .unwrap_or(Value::from(false))
+        .get_bool()
+        .unwrap_or_default()
+        && !SPLITS.contains(key)
+    {
+        SPLITS.insert(key.to_string());
         asr::print_message(&key.to_string());
         timer::split();
-        if map.get("start_on_any_split").unwrap_or(asr::settings::Value::from(false)).get_bool().unwrap_or_default() {
+        if map
+            .get("start_on_any_split")
+            .unwrap_or(Value::from(false))
+            .get_bool()
+            .unwrap_or_default()
+        {
             timer::start();
         }
     }
 }
-
 
 pub struct ChapterData {
     pub character_data: Vec<CharacterData>,
@@ -30,11 +48,15 @@ impl ChapterData {
     pub fn update_character_data(&mut self, process: &Process, chapter_data_base: Address) {
         let mut character_data: Vec<CharacterData> = vec![];
 
-        let count : u32 = process.read(chapter_data_base + 0x8).unwrap_or_default();
+        let count: u32 = process.read(chapter_data_base + 0x8).unwrap_or_default();
 
-        if count == 0 { return; }
+        if count == 0 {
+            return;
+        }
 
-        let base_addr = process.read_pointer(chapter_data_base,Bit64).unwrap_or(Address::NULL);
+        let base_addr = process
+            .read_pointer(chapter_data_base, Bit64)
+            .unwrap_or(Address::NULL);
 
         const SIZE: u64 = 0xB0;
 
@@ -53,7 +75,7 @@ impl ChapterData {
 #[repr(C)]
 pub struct CharacterData {
     pub _tag_name: FNameKey, //FName.ComparisonIndex
-    _tag_suffix: u32, //FName.Number - probably useless here but we need to pad to match the memory layout anyway 
+    _tag_suffix: u32, //FName.Number - probably useless here but we need to pad to match the memory layout anyway
     pub level: u32,
     max_hp: u32,
     physical_attack: u32,
@@ -103,23 +125,23 @@ pub enum Chapter {
     PresentDay = 5,         // Masaru
     NearFuture = 6,         // Akira
     TwilightOfEdoJapan = 7, // Oborumaru
-    DominionOfHate = 8,     // End Chapter3
+    DominionOfHate = 8,     // Final Chapter
     Menu = 9,
 }
 
 #[repr(u8)]
 pub enum BattleResult {
-    None       = 0,
-    Victory    = 1,
-    Defeat     = 2, //NOTE - this is actually the default upon loading into a savefile or chapter
-    Escape     = 3,
-    Teleport   = 4,
+    None = 0,
+    Victory = 1,
+    Defeat = 2, //NOTE - this is actually the default upon loading into a savefile or chapter
+    Escape = 3,
+    Teleport = 4,
     Armageddon = 5,
-    Quit       = 6,
-    MAX        = 7
+    Quit = 6,
+    MAX = 7,
 }
 
-pub static PARTY_MEMBERS : phf::Map<&'static str,&'static str> = phf::phf_map!(
+pub static PARTY_MEMBERS: phf::Map<&'static str, &'static str> = phf::phf_map!(
     "ORST" => "Oersted",
     "STRY" => "Streibough",
     "URNU" => "Uranus",
